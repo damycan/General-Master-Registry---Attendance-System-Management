@@ -25,63 +25,29 @@
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <div id="login-card" class="card">
-      <h2 style="margin-top:0;">Owner Sign In</h2>
-      <input id="login-client" placeholder="Client ID" autocomplete="username" />
-      <input id="login-license" placeholder="License Key" autocomplete="off" />
-      <input id="login-pin" type="password" placeholder="Owner PIN" autocomplete="current-password" />
-      <button id="login-btn" type="button">Sign In and Unlock</button>
-      <div id="login-msg" class="msg err"></div>
-    </div>
+  <!-- 1. Replaces the old clientId/sheetId/licenseKey login form -->
+  <div id="pinLockScreen" class="lock-card">
+    <h2>Owner Unlock</h2>
+    <p id="tenantBadge">Loading deployment...</p>
 
-    <div id="portal" class="hidden">
-      <div class="card row">
-        <div style="flex:1;">
-          <h2 id="owner-biz" style="margin:0;"></h2>
-          <div id="owner-meta" style="font-size:13px;color:#4b5563;"></div>
-          <a id="storefront-a" href="#" target="_blank" rel="noopener noreferrer">Open Storefront</a>
-        </div>
-        <button id="lock-btn" type="button">Lock Session</button>
-      </div>
-
-      <div class="tabs">
-        <button id="tab-catalog-btn" class="active" type="button">Catalog</button>
-        <button id="tab-orders-btn" type="button">Orders</button>
-        <button id="tab-settings-btn" type="button">Settings</button>
-      </div>
-
-      <div id="tab-catalog" class="card">
-        <h3 style="margin-top:0;">Add Catalog Item</h3>
-        <input id="item-name" placeholder="Item name *" />
-        <input id="item-price" type="number" min="0" step="any" placeholder="Price" />
-        <label style="font-size:13px;">Upload Photo (recommended)</label>
-        <input id="item-file" type="file" accept="image/*" />
-        <img id="item-preview" class="preview" alt="Item preview" />
-        <input id="item-url" placeholder="Or paste https:// image URL (fallback)" />
-        <textarea id="item-desc" rows="2" placeholder="Short description"></textarea>
-        <button id="save-item-btn" type="button">Save Item</button>
-        <div id="save-msg" class="msg"></div>
-        <div id="catalog-list" style="margin-top:14px;"></div>
-      </div>
-
-      <div id="tab-orders" class="card hidden">
-        <h3 style="margin-top:0;">Customer Orders</h3>
-        <div id="orders-list"></div>
-      </div>
-
-      <div id="tab-settings" class="card hidden">
-        <h3 style="margin-top:0;">Business Settings</h3>
-        <input id="set-name" placeholder="Business Name" />
-        <input id="set-phone" placeholder="WhatsApp / Phone (digits with country code)" />
-        <input id="set-tagline" placeholder="Storefront Tagline" />
-        <button id="save-settings-btn" type="button">Save Settings</button>
-        <div id="settings-msg" class="msg"></div>
-      </div>
-    </div>
+    <form id="pinForm">
+      <label for="ownerPin">Passcode / PIN</label>
+      <input id="ownerPin" type="password" inputmode="numeric" autocomplete="current-password" required />
+      <button type="submit">Unlock Panel</button>
+    </form>
+    <p id="pinError" class="error" hidden></p>
   </div>
 
-  <script src="./portal.js"></script>
-  <script src="./owner.js"></script>
+  <!-- 2. Wraps your existing owner dashboard -->
+  <main id="ownerPanel" hidden>
+    <div class="topbar">
+      <span id="panelTitle">Owner Panel</span>
+      <button id="logoutBtn" type="button">Lock</button>
+    </div>
+
+    <!-- Paste your existing owner tabs, settings, catalog, and orders HTML here -->
+  </main>
+
+  <script src="owner.js"></script>
 </body>
 </html>
