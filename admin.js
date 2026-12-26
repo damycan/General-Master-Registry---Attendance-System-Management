@@ -1,205 +1,338 @@
 (function () {
-  function slugify(v) {
-    return String(v || "")
-      .toLowerCase()
-      .trim()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "");
+  var ADMIN_KEY_STORAGE = "gnt_admin_access_code";
+  var currentAdminKey = "";
+
+  function byId(id) {
+    return document.getElementById(id);
   }
 
-  function getAdminKey() {
-    var el = document.getElementById("admin-key");
-    return (el && el.value.trim()) || (window.GNT && GNT.CFG && GNT.CFG.ADMIN_KEY) || "";
-  }
-
-  function setMsg(id, text, isErr) {
-    var el = document.getElementById(id);
+  function setStatus(id, text, type) {
+    var el = byId(id);
     if (!el) return;
-    el.textContent = text;
-    el.className = "status-msg " + (isErr ? "err" : "ok");
+    el.textContent = text || "";
+    el.className = "status-msg" + (type ? " " + type : "");
   }
 
-  function cell(text) {
-    var td = document.createElement("td");
-    td.textContent = text == null ? "" : String(text);
-    return td;
+  function callAdminApi(action, payload) {
+    var body = Object.assign(
+      { action: action, adminKey: currentAdminKey },
+      payload || {}
+    );
+    if (typeof GNT !== "undefined" && typeof GNT.apiPost === "function") {
+      return GNT.apiPost(body);
+    }
+    return Promise.reject(new Error("GNT.apiPost is not available. Check portal.js."));
   }
 
-  var ownerLink = document.getElementById("owner-portal-link");
-  if (ownerLink && window.GNT && typeof GNT.portalUrl === "function") {
-    ownerLink.href = GNT.portalUrl("owner");
+  function slugifyClientId(name) {
+    return String(name || "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 32);
   }
 
-  function renderRow(t, adminKey) {
-    var nextStatus = t.status === "SUSPENDED" ? "ACTIVE" : "SUSPENDED";
-    var tr = document.createElement("tr");
+  function copyText(value, msgId, label) {
+    var text = String(value || "");
+    if (!text) return;
 
-    tr.appendChild(cell(t.clientId));
-    tr.appendChild(cell(t.name));
-    tr.appendChild(cell(t.email || ""));
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      navigator.clipboard.writeText(text).then(function () {
+        setStatus(msgId, (label || "Value") + " copied to clipboard.", "ok");
+      }).catch(function () {
+        fallbackCopy(text, msgId, label);
+      });
+    } else {
+      fallbackCopy(text, msgId, label);
+    }
+  }
 
-    var codeTd = document.createElement("td");
-    var codeEl = document.createElement("code");
-    codeEl.textContent = t.licenseKey || "";
-    codeTd.appendChild(codeEl);
-    tr.appendChild(codeTd);
+  function fallbackCopy(text, msgId, label) {
+    var ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand("copy");
+      setStatus(msgId, (label || "Value") + " copied to clipboard.", "ok");
+    } catch (e) {
+      setStatus(msgId, "Could not copy automatically: " + text, "err");
+    }
+    document.body.removeChild(ta);
+  }
 
-    tr.appendChild(cell(t.expiryDate || "-"));
-    tr.appendChild(cell(t.status));
+  function renderConsultLink(url) {
+    var wrap = byId("consult-wrap");
+    if (!wrap) return;
+    wrap.textContent = "";
 
-    var actionTd = document.createElement("td");
-    var btn = document.createElement("button");
-    btn.type = "button";
-    btn.textContent = nextStatus === "SUSPENDED" ? "Suspend" : "Activate";
-    btn.onclick = function () {
-      btn.disabled = true;
-      GNT.apiPost({
-        action: "admin_setTenantStatus",
-        adminKey: adminKey,
-        clientId: t.clientId,
-        status: nextStatus
-      }).then(function (upd) {
-        if (!upd || !upd.ok) {
-          setMsg("overview-status", (upd && upd.error) || "Status update failed.", true);
-          btn.disabled = false;
+    var clean = String(url || "").trim();
+    if (!/^https?:\/\//i.test(clean)) return;
+
+    var sep = document.createTextNode(" | ");
+    var a = document.createElement("a");
+    a.href = clean;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    a.textContent = "Support Link";
+    wrap.appendChild(sep);
+    wrap.appendChild(a);
+  }
+
+  function populateDevSettings(settings) {
+    var dev = settings || {};
+    if (byId("dev-prefix")) byId("dev-prefix").value = dev.licensePrefix || "GNT";
+    if (byId("dev-sheet-mode") && dev.sheetMode) {
+      byId("dev-sheet-mode").value = dev.sheetMode;
+    }
+    if (byId("dev-consult-url")) byId("dev-consult-url").value = dev.consultUrl || "";
+    renderConsultLink(dev.consultUrl || "");
+  }
+
+  function renderTenants(tenants) {
+    var tbody = byId("tenants-body");
+    if (!tbody) return;
+    tbody.textContent = "";
+
+    var list = Array.isArray(tenants) ? tenants : [];
+    if (!list.length) {
+      var emptyTr = document.createElement("tr");
+      var emptyTd = document.createElement("td");
+      emptyTd.colSpan = 7;
+      emptyTd.textContent = "No registered clients yet.";
+      emptyTr.appendChild(emptyTd);
+      tbody.appendChild(emptyTr);
+      return;
+    }
+
+    list.forEach(function (t) {
+      var cid = String(t.clientId || t.id || "");
+      var licenseKey = String(t.licenseKey || "");
+      var status = String(t.status || "ACTIVE");
+
+      var tr = document.createElement("tr");
+
+      function addCell(text) {
+        var td = document.createElement("td");
+        td.textContent = text;
+        tr.appendChild(td);
+        return td;
+      }
+
+      addCell(cid);
+      addCell(t.businessName || t.name || "");
+      addCell(t.email || "");
+      addCell(licenseKey);
+      addCell(t.expiryDate || t.expiry || "");
+      addCell(status);
+
+      var actionTd = document.createElement("td");
+      actionTd.className = "row";
+
+      var copyIdBtn = document.createElement("button");
+      copyIdBtn.type = "button";
+      copyIdBtn.textContent = "Copy ID";
+      copyIdBtn.addEventListener("click", function () {
+        copyText(cid, "create-msg", "Client ID");
+      });
+
+      var copyKeyBtn = document.createElement("button");
+      copyKeyBtn.type = "button";
+      copyKeyBtn.textContent = "Copy Key";
+      copyKeyBtn.addEventListener("click", function () {
+        copyText(licenseKey, "create-msg", "License Key");
+      });
+
+      var toggleBtn = document.createElement("button");
+      toggleBtn.type = "button";
+      var nextStatus = status.toUpperCase() === "ACTIVE" ? "SUSPENDED" : "ACTIVE";
+      toggleBtn.textContent = nextStatus === "ACTIVE" ? "Activate" : "Suspend";
+      toggleBtn.addEventListener("click", function () {
+        toggleBtn.disabled = true;
+        callAdminApi("admin_setTenantStatus", {
+          clientId: cid,
+          status: nextStatus
+        }).then(function (res) {
+          if (!res || !res.ok) {
+            setStatus("create-msg", (res && res.error) || "Could not update status.", "err");
+            return;
+          }
+          setStatus("create-msg", cid + " set to " + nextStatus + ".", "ok");
+          loadRegistry();
+        }).catch(function (err) {
+          setStatus("create-msg", (err && err.message) || "Status update failed.", "err");
+        }).finally(function () {
+          toggleBtn.disabled = false;
+        });
+      });
+
+      actionTd.appendChild(copyIdBtn);
+      actionTd.appendChild(copyKeyBtn);
+      actionTd.appendChild(toggleBtn);
+      tr.appendChild(actionTd);
+
+      tbody.appendChild(tr);
+    });
+  }
+
+  function loadRegistry() {
+    var keyInput = byId("admin-key");
+    var typedKey = keyInput ? keyInput.value.trim() : "";
+    if (typedKey) currentAdminKey = typedKey;
+
+    if (!currentAdminKey) {
+      setStatus("overview-status", "Enter Developer Access Code first.", "err");
+      return;
+    }
+
+    var loadBtn = byId("load-btn");
+    if (loadBtn) loadBtn.disabled = true;
+    setStatus("overview-status", "Loading registry...", "");
+
+    callAdminApi("admin_registryOverview", {})
+      .then(function (res) {
+        if (!res || !res.ok) {
+          setStatus("overview-status", (res && res.error) || "Access denied.", "err");
           return;
         }
-        loadOverview();
-      }).catch(function (err) {
-        setMsg("overview-status", (err && err.message) || "Network error.", true);
-        btn.disabled = false;
+        try {
+          sessionStorage.setItem(ADMIN_KEY_STORAGE, currentAdminKey);
+        } catch (e) {}
+
+        populateDevSettings(res.devSettings || res.settings || {});
+        renderTenants(res.tenants || res.clients || []);
+        var count = (res.tenants || res.clients || []).length;
+        setStatus("overview-status", "Registry loaded (" + count + " clients).", "ok");
+      })
+      .catch(function (err) {
+        setStatus("overview-status", (err && err.message) || "Failed to load registry.", "err");
+      })
+      .finally(function () {
+        if (loadBtn) loadBtn.disabled = false;
       });
+  }
+
+  function saveDevSettings() {
+    if (!currentAdminKey) {
+      setStatus("dev-msg", "Unlock the registry first.", "err");
+      return;
+    }
+
+    var newCode = byId("dev-new-code") ? byId("dev-new-code").value.trim() : "";
+    var payload = {
+      devSettings: {
+        licensePrefix: byId("dev-prefix") ? byId("dev-prefix").value.trim() : "GNT",
+        sheetMode: byId("dev-sheet-mode") ? byId("dev-sheet-mode").value : "AUTO_GENERATED_SHEET",
+        consultUrl: byId("dev-consult-url") ? byId("dev-consult-url").value.trim() : ""
+      },
+      newAccessCode: newCode
     };
-    actionTd.appendChild(btn);
-    tr.appendChild(actionTd);
 
-    return tr;
+    var btn = byId("save-dev-btn");
+    if (btn) btn.disabled = true;
+    setStatus("dev-msg", "Saving...", "");
+
+    callAdminApi("admin_saveDevSettings", payload)
+      .then(function (res) {
+        if (!res || !res.ok) {
+          setStatus("dev-msg", (res && res.error) || "Could not save settings.", "err");
+          return;
+        }
+        if (newCode) {
+          currentAdminKey = newCode;
+          try {
+            sessionStorage.setItem(ADMIN_KEY_STORAGE, currentAdminKey);
+          } catch (e) {}
+          if (byId("admin-key")) byId("admin-key").value = currentAdminKey;
+          if (byId("dev-new-code")) byId("dev-new-code").value = "";
+        }
+        renderConsultLink(payload.devSettings.consultUrl);
+        setStatus("dev-msg", "Developer settings saved.", "ok");
+      })
+      .catch(function (err) {
+        setStatus("dev-msg", (err && err.message) || "Save failed.", "err");
+      })
+      .finally(function () {
+        if (btn) btn.disabled = false;
+      });
   }
 
-  function loadOverview() {
-    var adminKey = getAdminKey();
-    if (!adminKey) {
-      setMsg("overview-status", "Enter Developer Access Code first.", true);
-      return;
-    }
-    var btn = document.getElementById("load-btn");
-    btn.disabled = true;
-    setMsg("overview-status", "Loading registry...", false);
-
-    GNT.apiGet("admin_overview", { adminKey: adminKey }).then(function (data) {
-      if (!data || !data.ok) {
-        setMsg("overview-status", (data && data.error) || "Unauthorized", true);
-        return;
-      }
-      var s = data.settings || {};
-      document.getElementById("dev-prefix").value = s.licensePrefix || "GNT";
-      document.getElementById("dev-sheet-mode").value = s.defaultSheetMode || "AUTO_GENERATED_SHEET";
-      document.getElementById("dev-consult-url").value = s.consultationUrl || "";
-
-      var consultWrap = document.getElementById("consult-wrap");
-      consultWrap.textContent = "";
-      if (s.consultationUrl) {
-        consultWrap.appendChild(document.createTextNode(" | "));
-        var a = document.createElement("a");
-        a.href = s.consultationUrl;
-        a.target = "_blank";
-        a.rel = "noopener noreferrer";
-        a.textContent = "Consultation";
-        consultWrap.appendChild(a);
-      }
-
-      var tbody = document.getElementById("tenants-body");
-      tbody.textContent = "";
-      var tenants = data.tenants || [];
-      for (var i = 0; i < tenants.length; i++) {
-        tbody.appendChild(renderRow(tenants[i], adminKey));
-      }
-      setMsg("overview-status", "Loaded " + tenants.length + " client(s).", false);
-    }).catch(function (err) {
-      setMsg("overview-status", (err && err.message) || "Failed to load registry.", true);
-    }).finally(function () {
-      btn.disabled = false;
-    });
-  }
-
-  document.getElementById("load-btn").onclick = loadOverview;
-
-  document.getElementById("save-dev-btn").onclick = function () {
-    var adminKey = getAdminKey();
-    if (!adminKey) {
-      setMsg("dev-msg", "Enter Developer Access Code first.", true);
-      return;
-    }
-    var btn = document.getElementById("save-dev-btn");
-    btn.disabled = true;
-    setMsg("dev-msg", "Saving settings...", false);
-
-    var newCode = document.getElementById("dev-new-code").value.trim();
-    GNT.apiPost({
-      action: "admin_saveDevSettings",
-      adminKey: adminKey,
-      licensePrefix: document.getElementById("dev-prefix").value.trim(),
-      defaultSheetMode: document.getElementById("dev-sheet-mode").value,
-      consultationUrl: document.getElementById("dev-consult-url").value.trim(),
-      newDevCode: newCode
-    }).then(function (res) {
-      if (!res || !res.ok) {
-        setMsg("dev-msg", (res && res.error) || "Save failed.", true);
-        return;
-      }
-      if (newCode) {
-        document.getElementById("admin-key").value = newCode;
-        document.getElementById("dev-new-code").value = "";
-      }
-      setMsg("dev-msg", "Developer settings saved.", false);
-    }).catch(function (err) {
-      setMsg("dev-msg", (err && err.message) || "Network error.", true);
-    }).finally(function () {
-      btn.disabled = false;
-    });
-  };
-
-  document.getElementById("create-tenant-btn").onclick = function () {
-    var adminKey = getAdminKey();
-    var name = document.getElementById("new-name").value.trim();
-    var rawCid = document.getElementById("new-cid").value.trim();
-    var clientId = slugify(rawCid || name);
-
-    if (!adminKey) {
-      setMsg("create-msg", "Developer Access Code is required.", true);
-      return;
-    }
-    if (!name || !clientId) {
-      setMsg("create-msg", "Business / Organization Name is required.", true);
+  function createTenant() {
+    if (!currentAdminKey) {
+      setStatus("create-msg", "Unlock the registry first.", "err");
       return;
     }
 
-    var btn = document.getElementById("create-tenant-btn");
-    btn.disabled = true;
-    setMsg("create-msg", "Provisioning client...", false);
+    var name = byId("new-name") ? byId("new-name").value.trim() : "";
+    if (!name) {
+      setStatus("create-msg", "Business / Organization Name is required.", "err");
+      return;
+    }
 
-    GNT.apiPost({
-      action: "admin_createTenant",
-      adminKey: adminKey,
+    var rawCid = byId("new-cid") ? byId("new-cid").value.trim() : "";
+    var clientId = rawCid || slugifyClientId(name);
+    var tenant = {
       clientId: clientId,
-      name: name,
-      email: document.getElementById("new-email").value.trim(),
-      phone: document.getElementById("new-phone").value.trim(),
-      pin: document.getElementById("new-pin").value.trim(),
-      expiryDate: document.getElementById("new-expiry").value.trim()
-    }).then(function (res) {
-      if (!res || !res.ok) {
-        setMsg("create-msg", (res && res.error) || "Failed to create client.", true);
-        return;
+      businessName: name,
+      email: byId("new-email") ? byId("new-email").value.trim() : "",
+      phone: byId("new-phone") ? byId("new-phone").value.trim() : "",
+      pin: byId("new-pin") ? byId("new-pin").value.trim() : "1234",
+      expiryDate: byId("new-expiry") ? byId("new-expiry").value : ""
+    };
+
+    var btn = byId("create-tenant-btn");
+    if (btn) btn.disabled = true;
+    setStatus("create-msg", "Provisioning client and license...", "");
+
+    callAdminApi("admin_createTenant", { tenant: tenant })
+      .then(function (res) {
+        if (!res || !res.ok) {
+          setStatus("create-msg", (res && res.error) || "Could not create client.", "err");
+          return;
+        }
+        var createdId = res.clientId || clientId;
+        var key = res.licenseKey || "";
+        setStatus(
+          "create-msg",
+          "Created " + createdId + (key ? " | License Key: " + key : ""),
+          "ok"
+        );
+        ["new-cid", "new-name", "new-email", "new-phone", "new-expiry"].forEach(function (id) {
+          if (byId(id)) byId(id).value = "";
+        });
+        loadRegistry();
+      })
+      .catch(function (err) {
+        setStatus("create-msg", (err && err.message) || "Provisioning failed.", "err");
+      })
+      .finally(function () {
+        if (btn) btn.disabled = false;
+      });
+  }
+
+  document.addEventListener("DOMContentLoaded", function () {
+    if (byId("load-btn")) byId("load-btn").addEventListener("click", loadRegistry);
+    if (byId("save-dev-btn")) byId("save-dev-btn").addEventListener("click", saveDevSettings);
+    if (byId("create-tenant-btn")) byId("create-tenant-btn").addEventListener("click", createTenant);
+
+    if (byId("admin-key")) {
+      byId("admin-key").addEventListener("keydown", function (e) {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          loadRegistry();
+        }
+      });
+    }
+
+    try {
+      var saved = sessionStorage.getItem(ADMIN_KEY_STORAGE);
+      if (saved) {
+        currentAdminKey = saved;
+        if (byId("admin-key")) byId("admin-key").value = saved;
+        loadRegistry();
       }
-      setMsg("create-msg", "Provisioned " + res.tenant.clientId + " - Key: " + res.tenant.licenseKey, false);
-      document.getElementById("new-cid").value = "";
-      document.getElementById("new-name").value = "";
-      loadOverview();
-    }).catch(function (err) {
-      setMsg("create-msg", (err && err.message) || "Network error.", true);
-    }).finally(function () {
-      btn.disabled = false;
-    });
-  };
+    } catch (e) {}
+  });
 })();
