@@ -1,6 +1,6 @@
 (function () {
   var DEFAULT_API_URL =
-    "https://script.google.com/macros/s/AKfycbywOmdHh8Y6E-0ksfTkk8ExpdBwonSV0AJS_XgS2Aqrmyjf3qVP6aybnvj1penR7qKX/exec";
+    "https://script.google.com/macros/s/AKfycbyI4kHO6Vlx2zyQg3Vf9p1ar8civ2bO7xcISOCkBKxYeEcYqerazFYob7-r5xXItDCq/exec";
 
   var baseCfg = {
     API_URL: DEFAULT_API_URL,
