@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin Portal - Genesis Net Technologies</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; background: #f5f7fb; color: #111827; }
+    .wrap { max-width: 1080px; margin: 28px auto; padding: 0 16px; }
+    .card { background: #fff; border-radius: 10px; padding: 18px; margin-bottom: 16px; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+    .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+    input, select { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; }
+    .auth-row input { width: auto; min-width: 220px; }
+    button { background: #0f172a; color: #fff; border: 0; border-radius: 8px; padding: 9px 13px; cursor: pointer; }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 8px; border-bottom: 1px solid #e5e7eb; vertical-align: middle; }
+    .status-msg { margin-top: 8px; font-size: 13px; }
+    .err { color: #b91c1c; }
+    .ok { color: #065f46; }
+    .footer { text-align: center; font-size: 12px; color: #4b5563; padding: 18px 0 28px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card row auth-row">
+      <input id="admin-key" type="password" placeholder="Developer Access Code" autocomplete="off" />
+      <button id="load-btn" type="button">Unlock and Load Registry</button>
+      <a id="owner-portal-link" href="./owner.html" target="_blank" rel="noopener noreferrer" style="margin-left:10px;">Open Owner Portal</a>
+      <span id="overview-status" class="status-msg" style="margin-left:auto;"></span>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0;">Developer Settings (DevSettings)</h3>
+      <div class="grid2">
+        <div>
+          <label style="font-size:12px;">License Prefix</label>
+          <input id="dev-prefix" placeholder="GNT" />
+        </div>
+        <div>
+          <label style="font-size:12px;">Default Sheet Mode</label>
+          <select id="dev-sheet-mode">
+            <option value="AUTO_GENERATED_SHEET">AUTO_GENERATED_SHEET</option>
+            <option value="MANUAL_SHEET">MANUAL_SHEET</option>
+          </select>
+        </div>
+        <div>
+          <label style="font-size:12px;">Consultation / Support URL</label>
+          <input id="dev-consult-url" placeholder="https://wa.me/..." />
+        </div>
+        <div>
+          <label style="font-size:12px;">New Developer Access Code (optional)</label>
+          <input id="dev-new-code" type="password" placeholder="Leave blank to keep current" />
+        </div>
+      </div>
+      <div style="margin-top:10px;">
+        <button id="save-dev-btn" type="button">Save Developer Settings</button>
+      </div>
+      <div id="dev-msg" class="status-msg"></div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0;">Register and Provision Client Organization</h3>
+      <div class="grid2">
+        <input id="new-cid" placeholder="Client ID (auto-slugged if blank)" />
+        <input id="new-name" placeholder="Business / Organization Name *" />
+        <input id="new-email" type="email" placeholder="Client Email" />
+        <input id="new-phone" placeholder="Phone / WhatsApp" />
+        <input id="new-pin" placeholder="Owner PIN" value="1234" />
+        <input id="new-expiry" type="date" placeholder="Expiry Date" />
+      </div>
+      <div style="margin-top:10px;">
+        <button id="create-tenant-btn" type="button">Create and Generate License</button>
+      </div>
+      <div id="create-msg" class="status-msg"></div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0;">Registered Clients</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Client ID</th><th>Name</th><th>Email</th><th>License Key</th>
+            <th>Expiry</th><th>Status</th><th>Action</th>
+          </tr>
+        </thead>
+        <tbody id="tenants-body"></tbody>
+      </table>
+    </div>
+
+    <div class="footer">
+      Genesis Net Technologies - Inventing Tomorrow, Today | Support: +256 746 803012 / +256 789 428752
+      <span id="consult-wrap"></span>
+    </div>
+  </div>
+
+  <script src="./portal.js"></script>
+  <script src="./admin.js"></script>
+</body>
+</html>
