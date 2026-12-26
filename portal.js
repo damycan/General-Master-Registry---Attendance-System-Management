@@ -1,19 +1,19 @@
-(function (global) {
-  var existing = global.GNT || {};
-  var API_URL_STORAGE_KEY = 'https://script.google.com/macros/s/AKfycbxOyfumQ_yCnr-n3lSoTTMzTWFdYpXUsfJowshrCH93gNksG9X7VkfGWZMUShvecNUV/exec';
+var API_URL_STORAGE_KEY = "gnt_api_url";
+var DEFAULT_API_URL =
+  'https://script.google.com/macros/s/AKfycbxOyfumQ_yCnr-n3lSoTTMzTWFdYpXUsfJowshrCH93gNksG9X7VkfGWZMUShvecNUV/exec';
 
-  function getApiUrl() {
-    if (existing.apiUrl) return String(existing.apiUrl).trim();
-    if (typeof document !== "undefined") {
-      var meta = document.querySelector('meta[name="gnt-api-url"]');
-      if (meta && meta.content) return String(meta.content).trim();
-    }
-    try {
-      return String(localStorage.getItem(API_URL_STORAGE_KEY) || "").trim();
-    } catch (e) {
-      return "";
-    }
+function getApiUrl() {
+  if (existing.apiUrl) return String(existing.apiUrl).trim();
+  if (typeof document !== "undefined") {
+    var meta = document.querySelector('meta[name="gnt-api-url"]');
+    if (meta && meta.content) return String(meta.content).trim();
   }
+  try {
+    var saved = String(localStorage.getItem(API_URL_STORAGE_KEY) || "").trim();
+    if (saved) return saved;
+  } catch (e) {}
+  return DEFAULT_API_URL;
+}
 
   function setApiUrl(url) {
     var clean = String(url || "").trim();
