@@ -1,124 +1,156 @@
-(function () {
-  var DEFAULT_API_URL =
-    'https://script.google.com/macros/s/AKfycbxOyfumQ_yCnr-n3lSoTTMzTWFdYpXUsfJowshrCH93gNksG9X7VkfGWZMUShvecNUV/exec';
+(function (global) {
+  var existing = global.GNT || {};
+  var API_URL_STORAGE_KEY = 'https://script.google.com/macros/s/AKfycbxOyfumQ_yCnr-n3lSoTTMzTWFdYpXUsfJowshrCH93gNksG9X7VkfGWZMUShvecNUV/exec';
 
-  var baseCfg = {
-    API_URL: DEFAULT_API_URL,
-    ADMIN_KEY: "",
-    ROUTES: {
-      admin: "./admin.html",
-      owner: "./owner.html",
-      customer: "./store.html"
+  function getApiUrl() {
+    if (existing.apiUrl) return String(existing.apiUrl).trim();
+    if (typeof document !== "undefined") {
+      var meta = document.querySelector('meta[name="gnt-api-url"]');
+      if (meta && meta.content) return String(meta.content).trim();
     }
-  };
-
-  var CFG = Object.assign({}, baseCfg, window.CONFIG || {}, window.GNT_CONFIG || {});
-  CFG.ROUTES = Object.assign(
-    {},
-    baseCfg.ROUTES,
-    (window.CONFIG && window.CONFIG.ROUTES) || {},
-    (window.GNT_CONFIG && window.GNT_CONFIG.ROUTES) || {}
-  );
-
-  function portalUrl(page, params) {
-    var p = params || {};
-    var base = CFG.ROUTES[page] || ("./" + page + ".html");
-    var url = new URL(base, window.location.href);
-    Object.keys(p).forEach(function (k) {
-      var v = p[k];
-      if (v !== undefined && v !== null && v !== "") {
-        url.searchParams.set(k, String(v));
-      }
-    });
-    return url.toString();
+    try {
+      return String(localStorage.getItem(API_URL_STORAGE_KEY) || "").trim();
+    } catch (e) {
+      return "";
+    }
   }
 
-  function parseResponse(resp) {
-    return resp.text().then(function (text) {
+  function setApiUrl(url) {
+    var clean = String(url || "").trim();
+    existing.apiUrl = clean;
+    try {
+      if (clean) {
+        localStorage.setItem(API_URL_STORAGE_KEY, clean);
+      } else {
+        localStorage.removeItem(API_URL_STORAGE_KEY);
+      }
+    } catch (e) {}
+  }
+
+  function parseJsonResponse(res) {
+    return res.text().then(function (raw) {
+      var trimmed = String(raw || "").trim();
+      if (!trimmed) {
+        throw new Error("Empty response from server (HTTP " + res.status + ").");
+      }
       try {
-        return JSON.parse(text);
-      } catch (_) {
-        throw new Error(text || ("HTTP " + resp.status));
+        return JSON.parse(trimmed);
+      } catch (e) {
+        throw new Error(
+          "Non-JSON response from backend (HTTP " + res.status + "). Check deployment access and /exec URL."
+        );
       }
     });
   }
 
   function apiGet(action, params) {
-    var p = params || {};
-    if (!CFG.API_URL) {
-      return Promise.reject(new Error("API_URL is not set in portal.js"));
+    var baseUrl = getApiUrl();
+    if (!baseUrl) {
+      return Promise.reject(
+        new Error("Missing GNT API URL. Set gnt_api_url in localStorage or <meta name=\"gnt-api-url\">.")
+      );
     }
-    var url = new URL(CFG.API_URL);
-    url.searchParams.set("action", action);
-    Object.keys(p).forEach(function (k) {
-      var v = p[k];
-      if (v !== undefined && v !== null && v !== "") {
-        url.searchParams.set(k, String(v));
+
+    var merged = Object.assign({}, params || {});
+    if (action) merged.action = action;
+
+    var query = new URLSearchParams();
+    Object.keys(merged).forEach(function (k) {
+      if (merged[k] !== undefined && merged[k] !== null && merged[k] !== "") {
+        query.append(k, String(merged[k]));
       }
     });
-    return fetch(url.toString(), { method: "GET", redirect: "follow" }).then(parseResponse);
+
+    var sep = baseUrl.indexOf("?") === -1 ? "?" : "&";
+    return fetch(baseUrl + sep + query.toString(), {
+      method: "GET",
+      credentials: "omit"
+    }).then(parseJsonResponse);
   }
 
   function apiPost(payload) {
-    if (!CFG.API_URL) {
-      return Promise.reject(new Error("API_URL is not set in portal.js"));
+    var body = Object.assign({}, payload || {});
+    var action = String(body.action || "").trim();
+    var baseUrl = getApiUrl();
+
+    if (baseUrl) {
+      return fetch(baseUrl, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(body)
+      }).then(parseJsonResponse);
     }
-    return fetch(CFG.API_URL, {
-      method: "POST",
-      headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify(payload || {}),
-      redirect: "follow"
-    }).then(parseResponse);
+
+    return new Promise(function (resolve, reject) {
+      if (
+        typeof google === "undefined" ||
+        !google.script ||
+        !google.script.run ||
+        typeof google.script.run[action] !== "function"
+      ) {
+        reject(new Error("No GNT API URL configured and google.script.run is unavailable."));
+        return;
+      }
+
+      var args = Array.isArray(body.args) ? body.args : [];
+      google.script.run
+        .withSuccessHandler(resolve)
+        .withFailureHandler(reject)[action].apply(google.script.run, args);
+    });
   }
 
   function compressImageFile(file, maxSize, quality) {
-    var limit = maxSize || 900;
-    var q = quality || 0.82;
+    var limit = maxSize || 800;
+    var q = typeof quality === "number" ? quality : 0.8;
+
     return new Promise(function (resolve, reject) {
+      if (!file) {
+        resolve("");
+        return;
+      }
       var reader = new FileReader();
-      reader.onload = function () {
+      reader.onerror = function () {
+        reject(new Error("Failed to read image file."));
+      };
+      reader.onload = function (ev) {
         var img = new Image();
+        img.onerror = function () {
+          reject(new Error("Invalid image data."));
+        };
         img.onload = function () {
-          var longest = Math.max(img.width || 1, img.height || 1);
-          var scale = Math.min(1, limit / longest);
+          var w = img.width || limit;
+          var h = img.height || limit;
+          if (w > limit || h > limit) {
+            if (w >= h) {
+              h = Math.round((h * limit) / w);
+              w = limit;
+            } else {
+              w = Math.round((w * limit) / h);
+              h = limit;
+            }
+          }
           var canvas = document.createElement("canvas");
-          canvas.width = Math.max(1, Math.round(img.width * scale));
-          canvas.height = Math.max(1, Math.round(img.height * scale));
+          canvas.width = w;
+          canvas.height = h;
           var ctx = canvas.getContext("2d");
-          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, w, h);
           resolve(canvas.toDataURL("image/jpeg", q));
         };
-        img.onerror = function () { reject(new Error("Invalid image file.")); };
-        img.src = String(reader.result || "");
+        img.src = ev.target.result;
       };
-      reader.onerror = function () { reject(new Error("Could not read image file.")); };
       reader.readAsDataURL(file);
     });
   }
 
-  function resolvePhoto(opts) {
-    var o = opts || {};
-    var file = o.fileInput && o.fileInput.files && o.fileInput.files[0];
-    if (file) {
-      if (o.onStatus) o.onStatus("Compressing photo...");
-      return compressImageFile(file, o.maxSize || 900, o.quality || 0.82);
-    }
-    var direct = o.urlInput ? o.urlInput.value.trim() : "";
-    if (direct) {
-      if (!/^https:\/\//i.test(direct)) {
-        return Promise.reject(new Error("Photo URL must start with https://"));
-      }
-      return Promise.resolve(direct);
-    }
-    return Promise.resolve("");
-  }
-
-  window.GNT = {
-    CFG: CFG,
-    portalUrl: portalUrl,
+  global.GNT = Object.assign({}, existing, {
+    apiUrl: getApiUrl(),
+    getApiUrl: getApiUrl,
+    setApiUrl: setApiUrl,
     apiGet: apiGet,
     apiPost: apiPost,
     compressImageFile: compressImageFile,
-    resolvePhoto: resolvePhoto
-  };
-})();
+    call: function (action, payload) {
+      return apiPost(Object.assign({ action: action }, payload || {}));
+    }
+  });
+})(window);
