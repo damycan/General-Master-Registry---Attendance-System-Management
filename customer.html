@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Storefront - Genesis Net Technologies</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; background: #f5f7fb; color: #111827; }
+    .wrap { max-width: 980px; margin: 28px auto; padding: 0 16px; }
+    .card { background: #fff; border-radius: 10px; padding: 18px; margin-bottom: 16px; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
+    .item { border: 1px solid #e5e7eb; border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+    .item img { width: 100%; height: 150px; object-fit: cover; border-radius: 8px; background: #eef2f7; }
+    input, textarea, select { width: 100%; box-sizing: border-box; padding: 9px 10px; margin: 6px 0 10px; border: 1px solid #cbd5e1; border-radius: 8px; }
+    button { background: #0f172a; color: #fff; border: 0; border-radius: 8px; padding: 9px 13px; cursor: pointer; }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .msg { font-size: 13px; margin-top: 8px; }
+    .err { color: #b91c1c; }
+    .ok { color: #065f46; }
+    .preview { display: none; max-width: 160px; max-height: 120px; object-fit: cover; border-radius: 8px; margin-bottom: 10px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h2 id="biz-name" style="margin:0 0 4px;">Loading Storefront...</h2>
+      <div id="biz-tagline" style="font-size:13px;color:#4b5563;"></div>
+      <div id="store-status" class="msg"></div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0;">Catalog</h3>
+      <div id="catalog-grid" class="grid"></div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0;">Place Order</h3>
+      <label for="order-item" style="font-size:13px;">Item</label>
+      <select id="order-item"></select>
+
+      <label for="order-qty" style="font-size:13px;">Quantity</label>
+      <input id="order-qty" type="number" min="1" value="1" />
+
+      <label for="customer-name" style="font-size:13px;">Your Name *</label>
+      <input id="customer-name" placeholder="Full name" />
+
+      <label for="customer-phone" style="font-size:13px;">Phone / WhatsApp *</label>
+      <input id="customer-phone" placeholder="+256..." />
+
+      <label for="order-photo" style="font-size:13px;">Order Reference Photo (optional)</label>
+      <input id="order-photo" type="file" accept="image/*" />
+      <img id="order-photo-preview" class="preview" alt="Order photo preview" />
+
+      <label for="order-notes" style="font-size:13px;">Delivery / Notes</label>
+      <textarea id="order-notes" rows="2" placeholder="Landmark, customization, or notes"></textarea>
+
+      <button id="order-btn" type="button">Submit Order</button>
+      <a id="wa-link" href="#" target="_blank" rel="noopener noreferrer" style="display:none;margin-left:12px;">Open WhatsApp Summary</a>
+      <div id="order-msg" class="msg"></div>
+    </div>
+  </div>
+
+  <script src="./portal.js"></script>
+  <script src="./store.js"></script>
+</body>
+</html>
