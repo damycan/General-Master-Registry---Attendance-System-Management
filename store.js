@@ -12,11 +12,36 @@
     return "";
   }
 
+  function safeVideoUrl(url) {
+    var s = String(url || "").trim();
+    if (/^https:\/\//i.test(s)) return s;
+    return "";
+  }
+
   function setMsg(id, text, type) {
     var el = document.getElementById(id);
     if (!el) return;
     el.textContent = text;
     el.className = "msg" + (type ? " " + type : "");
+  }
+
+  function applyFulfillmentMode(mode) {
+    var sel = document.getElementById("order-fulfillment");
+    if (!sel) return;
+    var normalized = String(mode || "both").toLowerCase();
+    var options = Array.prototype.slice.call(sel.options);
+
+    options.forEach(function (opt) {
+      var hide = normalized !== "both" && opt.value !== normalized;
+      opt.hidden = hide;
+      opt.disabled = hide;
+    });
+
+    if (normalized === "delivery" || normalized === "pickup") {
+      sel.value = normalized;
+    } else if (!sel.value) {
+      sel.value = "delivery";
+    }
   }
 
   document.getElementById("order-photo").addEventListener("change", function () {
@@ -34,7 +59,7 @@
       preview.src = dataUrl;
       preview.style.display = "block";
     }).catch(function (err) {
-      setMsg("order-msg", err.message || "Could not read photo.", "err");
+      setMsg("order-msg", (err && err.message) || "Could not read photo.", "err");
     });
   });
 
@@ -46,10 +71,10 @@
 
     if (!items || !items.length) {
       grid.textContent = "No items listed yet.";
-      var opt = document.createElement("option");
-      opt.value = "custom";
-      opt.textContent = "Custom Order";
-      select.appendChild(opt);
+      var customOpt = document.createElement("option");
+      customOpt.value = "custom";
+      customOpt.textContent = "Custom Order";
+      select.appendChild(customOpt);
       return;
     }
 
@@ -58,6 +83,7 @@
       var price = Number(item.price || 0);
       var card = document.createElement("div");
       card.className = "item";
+      card.style.animationDelay = Math.min(idx * 60, 420) + "ms";
 
       var imgSrc = safeSrc(item.imageUrl);
       if (imgSrc) {
@@ -89,14 +115,37 @@
       descEl.textContent = item.description || "";
       card.appendChild(descEl);
 
+      var actions = document.createElement("div");
+      actions.className = "item-actions";
+
+      var videoHref = safeVideoUrl(item.videoUrl || item.video || "");
+      if (videoHref) {
+        var videoLink = document.createElement("a");
+        videoLink.className = "item-video";
+        videoLink.href = videoHref;
+        videoLink.target = "_blank";
+        videoLink.rel = "noopener noreferrer";
+        videoLink.textContent = "Watch Video";
+        actions.appendChild(videoLink);
+      }
+
       var btn = document.createElement("button");
       btn.type = "button";
       btn.textContent = "Select Item";
       btn.onclick = function () {
         select.value = id;
-        select.scrollIntoView({ behavior: "smooth", block: "center" });
+        var qtyInput = document.getElementById("order-qty");
+        if (qtyInput && (!qtyInput.value || Number(qtyInput.value) < 1)) {
+          qtyInput.value = "1";
+        }
+        var orderSection = document.getElementById("order-section") || select;
+        orderSection.scrollIntoView({ behavior: "smooth", block: "start" });
+        var nameInput = document.getElementById("customer-name");
+        if (nameInput) nameInput.focus();
       };
-      card.appendChild(btn);
+      actions.appendChild(btn);
+
+      card.appendChild(actions);
       grid.appendChild(card);
 
       var opt = document.createElement("option");
@@ -110,6 +159,7 @@
     if (!clientId) {
       document.getElementById("biz-name").textContent = "Missing Storefront Client";
       setMsg("store-status", "Add ?client=YOUR_CLIENT_ID to the URL.", "err");
+      applyFulfillmentMode("both");
       return;
     }
     setMsg("store-status", "Loading catalog...", "");
@@ -123,6 +173,7 @@
       document.getElementById("biz-name").textContent = businessInfo.name || clientId;
       document.getElementById("biz-tagline").textContent = businessInfo.tagline || "";
       document.title = (businessInfo.name || clientId) + " - Genesis Net Technologies";
+      applyFulfillmentMode(businessInfo.fulfillment || businessInfo.fulfillmentMode || "both");
       catalogItems = data.items || [];
       renderCatalog(catalogItems);
       setMsg("store-status", catalogItems.length + " item(s) available.", "ok");
@@ -134,6 +185,8 @@
   document.getElementById("order-btn").onclick = function () {
     var itemId = document.getElementById("order-item").value;
     var qty = Math.max(1, Number(document.getElementById("order-qty").value || 1));
+    var fulfillmentEl = document.getElementById("order-fulfillment");
+    var fulfillment = fulfillmentEl ? fulfillmentEl.value : "delivery";
     var customerName = document.getElementById("customer-name").value.trim();
     var customerPhone = document.getElementById("customer-phone").value.trim();
     var notes = document.getElementById("order-notes").value.trim();
@@ -164,6 +217,7 @@
       itemName: itemName,
       qty: qty,
       total: total,
+      fulfillment: fulfillment,
       customerName: customerName,
       customerPhone: customerPhone,
       notes: notes,
@@ -182,7 +236,9 @@
         var summary =
           "Order " + (res.orderId || "") + " for " + (businessInfo.name || clientId) +
           ": " + itemName + " x" + qty +
+          " (" + fulfillment + ")" +
           " | Customer: " + customerName + " (" + customerPhone + ")" +
+          (notes ? " | Notes: " + notes : "") +
           (orderPhotoName ? " | Photo: " + orderPhotoName : "");
         waLink.href = "https://wa.me/" + digits + "?text=" + encodeURIComponent(summary);
         waLink.style.display = "inline";
