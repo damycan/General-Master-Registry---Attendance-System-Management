@@ -82,7 +82,17 @@
       throw new Error("Ping failed (HTTP " + res.status + "): " + rawText.slice(0, 180));
     }
   }
-
+var GNTBridge = window.GNT || {};
+  GNTBridge.DEFAULT_API_URL = DEFAULT_API_URL;
+  GNTBridge.getApiUrl = getApiUrl;
+  GNTBridge.setApiUrl = setApiUrl;
+  GNTBridge.getAdminKey = getAdminKey;
+  GNTBridge.setAdminKey = setAdminKey;
+  GNTBridge.ping = pingPortal;
+  GNTBridge.apiPost = function (action, payload) {
+    return postPortal(action, payload);
+  };
+  window.GNT = GNTBridge;
   window.DEFAULT_API_URL = DEFAULT_API_URL;
   window.GNTPortal = {
     getApiUrl: getApiUrl,
