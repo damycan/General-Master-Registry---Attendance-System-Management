@@ -3,7 +3,7 @@
 
   var API_URL_STORAGE_KEY = "gnt_api_url";
   var DEFAULT_API_URL =
-    "https://script.google.com/macros/s/AKfycbxOyfumQ_yCnr-n3lSoTTMzTWFdYpXUsfJowshrCH93gNksG9X7VkfGWZMUShvecNUV/exec";
+    "https://script.google.com/macros/s/AKfycbzzmCYAdPNygM99zAOabtkYBUdY7xM-amw_xQoSY_3pDGYrzbe0BWpatmlju1BuhyS-/exec";
 
   var existing = global && global.GNT && typeof global.GNT === "object" ? global.GNT : {};
 
