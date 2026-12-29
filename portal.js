@@ -11,7 +11,7 @@
     } catch (_) {
       saved = "";
     }
-    var candidate = (window.GNT_API_URL || saved || DEFAULT_API_URL || "").trim();
+    var candidate = (saved || window.GNT_API_URL || DEFAULT_API_URL || "").trim();
     return candidate || DEFAULT_API_URL;
   }
 
@@ -44,7 +44,8 @@
   }
 
   async function postPortal(action, payload) {
-    var body = Object.assign({}, payload || {}, { action: action });
+    var actionName = typeof action === "string" ? action : (payload && payload.action) || "";
+    var body = Object.assign({}, payload || {}, { action: actionName });
     var url = getApiUrl();
 
     var res = await fetch(url, {
@@ -83,6 +84,18 @@
     }
   }
 
+  var GNTBridge = window.GNT || {};
+  GNTBridge.DEFAULT_API_URL = DEFAULT_API_URL;
+  GNTBridge.getApiUrl = getApiUrl;
+  GNTBridge.setApiUrl = setApiUrl;
+  GNTBridge.getAdminKey = getAdminKey;
+  GNTBridge.setAdminKey = setAdminKey;
+  GNTBridge.ping = pingPortal;
+  GNTBridge.apiPost = function (action, payload) {
+    return postPortal(action, payload);
+  };
+
+  window.GNT = GNTBridge;
   window.DEFAULT_API_URL = DEFAULT_API_URL;
   window.GNTPortal = {
     getApiUrl: getApiUrl,
